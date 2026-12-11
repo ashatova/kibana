@@ -8,7 +8,8 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { ConversationOriginType } from '@kbn/agent-builder-common';
-import { AuthorHeader } from './author_header';
+import moment from 'moment';
+import { AuthorHeader, formatMessageTime } from './author_header';
 
 describe('AuthorHeader', () => {
   const startedAt = '2026-01-01T13:00:00.000Z';
@@ -79,5 +80,32 @@ describe('AuthorHeader', () => {
     render(<AuthorHeader startedAt={startedAt} name="Jane Doe" />);
 
     expect(screen.queryByText('Agent')).not.toBeInTheDocument();
+  });
+
+  it('does not render a time or trailing separator when startedAt is omitted', () => {
+    const { container } = render(<AuthorHeader name="Jane Doe" />);
+
+    expect(screen.getByText('Jane Doe')).toBeInTheDocument();
+    expect(container).not.toHaveTextContent('·');
+  });
+
+  describe('formatMessageTime', () => {
+    it('says "Today at" for a time today', () => {
+      expect(formatMessageTime(moment().hour(10).minute(48).toISOString())).toBe(
+        'Today at 10:48 AM'
+      );
+    });
+
+    it('says "Yesterday at" for a time yesterday', () => {
+      expect(formatMessageTime(moment().subtract(1, 'day').hour(16).minute(32).toISOString())).toBe(
+        'Yesterday at 04:32 PM'
+      );
+    });
+
+    it('shows the date for older messages', () => {
+      expect(formatMessageTime(moment('2020-11-29T16:32:00').toISOString())).toBe(
+        'Nov 29th at 04:32 PM'
+      );
+    });
   });
 });

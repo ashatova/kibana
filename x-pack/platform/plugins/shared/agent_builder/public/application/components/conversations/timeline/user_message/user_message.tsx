@@ -28,7 +28,7 @@ import { ResponseActions } from '../response/response_actions';
 import { AttachmentReferences } from '../attachments/attachment_references';
 import { UserMessageText } from './user_message_text';
 import { UserMessageAvatar } from './user_message_avatar';
-import { AuthorHeader } from '../author_header';
+import { AuthorHeader, MessageTime } from '../author_header';
 import { UserMessageImages } from './user_message_images';
 import { useUserMessageThumbnails } from './use_user_message_thumbnails';
 
@@ -49,6 +49,9 @@ interface UserMessageProps {
   fallbackAttachments?: Attachment[];
 }
 
+/** A person's bubble is as wide as its text, up to this share of the conversation column. */
+const BUBBLE_MAX_WIDTH = '80%';
+
 const EXCLUDE_IMAGE_TYPES: AttachmentType[] = [AttachmentType.image];
 const USER_ACTOR_FILTER = [ATTACHMENT_REF_ACTOR.user];
 
@@ -64,6 +67,7 @@ export const UserMessage = ({
 }: UserMessageProps) => {
   const { euiTheme } = useEuiTheme();
   const [isHovering, setIsHovering] = useState(false);
+  const [isFocused, setIsFocused] = useState(false);
   const [hoveredImageName, setHoveredImageName] = useState<string | null>(null);
   const {
     profile: authorProfile,
@@ -77,80 +81,114 @@ export const UserMessage = ({
     actorFilter: USER_ACTOR_FILTER,
   });
 
+  const isActive = isHovering || isFocused;
   const hasText = input.trim().length > 0;
   const hasBubble = hasText || thumbnails.length > 0;
 
   const inputContainerStyles = css`
-    width: 100%;
-    background: ${
-      isCurrentUser ? euiTheme.colors.backgroundLightPrimary : euiTheme.colors.backgroundLightText
-    };
+    background: ${euiTheme.colors.backgroundBasePlain};
+    border: ${euiTheme.border.width.thin} solid ${euiTheme.colors.borderBaseSubdued};
+    border-radius: ${euiTheme.size.m};
+    padding: ${euiTheme.size.m};
+    text-align: start;
     ${euiTextBreakWord()}
     white-space: pre-wrap;
-    border-radius: ${euiTheme.border.radius.small} ${euiTheme.size.base} ${euiTheme.size.base}
-      ${euiTheme.size.base};
-    padding: ${euiTheme.size.m} ${euiTheme.size.base};
   `;
 
-  const inputContentStyles = css`
+  const side = isCurrentUser ? 'end' : 'start';
+  const avatarColumnWidth = euiTheme.size.l;
+  const textInset = `calc(${avatarColumnWidth} + ${euiTheme.size.m})`;
+
+  const layoutStyles = css`
+    display: flex;
+    flex-direction: column;
+    align-items: flex-${isCurrentUser ? 'end' : 'start'};
+    row-gap: ${euiTheme.size.xxs};
     inline-size: 100%;
   `;
 
+  const headerStyles = css`
+    display: flex;
+    flex-direction: ${isCurrentUser ? 'row-reverse' : 'row'};
+    align-items: center;
+    column-gap: ${euiTheme.size.m};
+  `;
+
+  const bubbleStyles = css`
+    min-inline-size: 0;
+    max-inline-size: ${BUBBLE_MAX_WIDTH};
+    margin-inline-${side}: ${avatarColumnWidth};
+  `;
+
+  const footerStyles = css`
+    display: flex;
+    flex-direction: ${isCurrentUser ? 'row-reverse' : 'row'};
+    align-items: center;
+    column-gap: ${euiTheme.size.base};
+    min-block-size: ${euiTheme.size.l};
+    padding-inline-${side}: ${textInset};
+    opacity: ${isActive ? 1 : 0};
+    transition: opacity 0.2s ease;
+  `;
+
+  const handleBlur = (event: React.FocusEvent<HTMLDivElement>) => {
+    if (!event.currentTarget.contains(event.relatedTarget)) {
+      setIsFocused(false);
+    }
+  };
+
   return (
-    <EuiFlexGroup
-      gutterSize="s"
-      alignItems="flexStart"
-      responsive={false}
+    <div
+      css={layoutStyles}
       onMouseEnter={() => setIsHovering(true)}
       onMouseLeave={() => setIsHovering(false)}
+      onFocus={() => setIsFocused(true)}
+      onBlur={handleBlur}
       data-test-subj="agentBuilderUserMessageLayout"
     >
-      <EuiFlexItem grow={false} data-test-subj="agentBuilderUserMessageAvatar">
-        <UserMessageAvatar profile={authorProfile} name={authorName} />
-      </EuiFlexItem>
-      <EuiFlexItem
-        grow={false}
-        css={inputContentStyles}
-        data-test-subj="agentBuilderUserMessageContent"
-      >
-        <EuiFlexGroup direction="column" gutterSize="xs">
-          <EuiFlexItem grow={false}>
-            <AuthorHeader name={authorName} origin={origin} startedAt={startedAt} />
-          </EuiFlexItem>
-          {hasBubble && (
-            <EuiFlexItem grow={false}>
-              <EuiPanel
-                css={inputContainerStyles}
-                hasShadow={false}
-                hasBorder={false}
-                aria-label={labels.userMessage}
-              >
-                <EuiFlexGroup direction="column" gutterSize="none">
-                  <UserMessageImages thumbnails={thumbnails} hoveredImageName={hoveredImageName} />
-                  <EuiFlexItem grow={false}>
-                    <EuiText size="s">
-                      <UserMessageText text={input} onHoverImage={setHoveredImageName} />
-                    </EuiText>
-                  </EuiFlexItem>
-                </EuiFlexGroup>
-              </EuiPanel>
-            </EuiFlexItem>
-          )}
-          <AttachmentReferences
-            attachmentRefs={attachmentRefs}
-            conversationAttachments={conversationAttachments}
-            fallbackAttachments={fallbackAttachments}
-            actorFilter={USER_ACTOR_FILTER}
-            justifyContent="flexStart"
-            excludeTypes={EXCLUDE_IMAGE_TYPES}
-          />
-          {hasText && (
-            <EuiFlexItem grow={false}>
-              <ResponseActions content={input} isVisible={isHovering} copyTarget="prompt" />
-            </EuiFlexItem>
-          )}
-        </EuiFlexGroup>
-      </EuiFlexItem>
-    </EuiFlexGroup>
+      <div css={headerStyles}>
+        <div data-test-subj="agentBuilderUserMessageAvatar">
+          <UserMessageAvatar profile={authorProfile} name={authorName} />
+        </div>
+        <AuthorHeader name={authorName} origin={origin} isActive={isHovering} />
+      </div>
+      {hasBubble && (
+        <div css={bubbleStyles} data-test-subj="agentBuilderUserMessageContent">
+          <EuiPanel
+            css={inputContainerStyles}
+            paddingSize="none"
+            hasShadow={false}
+            hasBorder={false}
+            aria-label={labels.userMessage}
+          >
+            <EuiFlexGroup direction="column" gutterSize="none">
+              <UserMessageImages thumbnails={thumbnails} hoveredImageName={hoveredImageName} />
+              <EuiFlexItem grow={false}>
+                <EuiText size="s">
+                  <UserMessageText text={input} onHoverImage={setHoveredImageName} />
+                </EuiText>
+              </EuiFlexItem>
+            </EuiFlexGroup>
+          </EuiPanel>
+        </div>
+      )}
+      <AttachmentReferences
+        attachmentRefs={attachmentRefs}
+        conversationAttachments={conversationAttachments}
+        fallbackAttachments={fallbackAttachments}
+        actorFilter={USER_ACTOR_FILTER}
+        justifyContent={isCurrentUser ? 'flexEnd' : 'flexStart'}
+        excludeTypes={EXCLUDE_IMAGE_TYPES}
+      />
+      {/* The footer row keeps its height while hidden, so nothing shifts on hover. */}
+      <div css={footerStyles} data-test-subj="agentBuilderUserMessageFooter">
+        {hasText && (
+          <>
+            <ResponseActions content={input} isVisible={isActive} copyTarget="prompt" />
+            <MessageTime startedAt={startedAt} />
+          </>
+        )}
+      </div>
+    </div>
   );
 };

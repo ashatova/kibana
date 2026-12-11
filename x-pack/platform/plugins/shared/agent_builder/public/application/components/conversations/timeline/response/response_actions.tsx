@@ -56,7 +56,7 @@ const actionsStyles =
       transition: opacity 0.2s ease;
       .euiButtonIcon,
       .euiButtonEmpty {
-        color: ${euiTheme.colors.textDisabled};
+        color: ${euiTheme.colors.textSubdued};
       }
     `;
 

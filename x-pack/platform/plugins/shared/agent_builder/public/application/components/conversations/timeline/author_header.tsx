@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { EuiBadge, EuiIcon, EuiText, EuiToolTip, useEuiTheme } from '@elastic/eui';
+import { EuiBadge, EuiIcon, EuiToolTip, useEuiFontSize, useEuiTheme } from '@elastic/eui';
 import type { UseEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
@@ -20,16 +20,59 @@ const labels = {
   viaSlack: i18n.translate('xpack.agentBuilder.authorHeader.viaSlack', {
     defaultMessage: 'via Slack',
   }),
+  today: (time: string) =>
+    i18n.translate('xpack.agentBuilder.authorHeader.timeToday', {
+      defaultMessage: 'Today at {time}',
+      values: { time },
+    }),
+  yesterday: (time: string) =>
+    i18n.translate('xpack.agentBuilder.authorHeader.timeYesterday', {
+      defaultMessage: 'Yesterday at {time}',
+      values: { time },
+    }),
+  otherDay: (date: string, time: string) =>
+    i18n.translate('xpack.agentBuilder.authorHeader.timeOtherDay', {
+      defaultMessage: '{date} at {time}',
+      values: { date, time },
+    }),
 };
 
-const AuthorName: React.FC<{ name?: string }> = ({ name }) => <strong>{name}</strong>;
+/** Formats a message time as "Today at 10:48 AM", "Yesterday at 10:48 AM" or "Nov 29th at 04:32 PM". */
+export const formatMessageTime = (startedAt: string): string => {
+  const m = moment(startedAt).locale(i18n.getLocale());
+  const time = m.format('hh:mm A');
+  if (m.isSame(moment(), 'day')) return labels.today(time);
+  if (m.isSame(moment().subtract(1, 'day'), 'day')) return labels.yesterday(time);
+  return labels.otherDay(m.format('MMM Do'), time);
+};
 
-const authorDetailItemStyles = ({ euiTheme }: UseEuiTheme) => css`
-  display: inline-flex;
-  align-items: center;
-  gap: ${euiTheme.size.xs};
-  color: ${euiTheme.colors.textSubdued};
-`;
+const AuthorName: React.FC<{ name?: string; isActive: boolean }> = ({ name, isActive }) => {
+  const { euiTheme } = useEuiTheme();
+  const { fontSize, lineHeight } = useEuiFontSize('s');
+
+  return (
+    <span
+      css={css`
+        font-size: ${fontSize};
+        line-height: ${lineHeight};
+        font-weight: ${euiTheme.font.weight.medium};
+        color: ${isActive ? euiTheme.colors.textParagraph : euiTheme.colors.textSubdued};
+      `}
+    >
+      {name}
+    </span>
+  );
+};
+
+const authorDetailItemStyles = ({ euiTheme }: UseEuiTheme, fontSize: string, lineHeight: string) =>
+  css`
+    display: inline-flex;
+    align-items: center;
+    gap: ${euiTheme.size.xs};
+    font-size: ${fontSize};
+    line-height: ${lineHeight};
+    color: ${euiTheme.colors.textSubdued};
+  `;
 
 const AuthorSeparator: React.FC = () => {
   const { euiTheme } = useEuiTheme();
@@ -66,9 +109,10 @@ const AgentBadge: React.FC = () => {
 
 const AuthorOrigin: React.FC<{ origin: ConversationRoundOrigin }> = ({ origin }) => {
   const euiThemeContext = useEuiTheme();
+  const { fontSize, lineHeight } = useEuiFontSize('xs');
 
   return (
-    <span css={authorDetailItemStyles(euiThemeContext)}>
+    <span css={authorDetailItemStyles(euiThemeContext, fontSize, lineHeight)}>
       {origin.type === ConversationOriginType.Slack && (
         <>
           <EuiIcon type="logoSlack" size="s" aria-hidden={true} />
@@ -81,22 +125,44 @@ const AuthorOrigin: React.FC<{ origin: ConversationRoundOrigin }> = ({ origin })
 
 const AuthorLabel: React.FC<{ label: string }> = ({ label }) => {
   const euiThemeContext = useEuiTheme();
+  const { fontSize, lineHeight } = useEuiFontSize('xs');
 
-  return <span css={authorDetailItemStyles(euiThemeContext)}>{label}</span>;
+  return <span css={authorDetailItemStyles(euiThemeContext, fontSize, lineHeight)}>{label}</span>;
 };
 
 const AuthorTime: React.FC<{ startedAt: string }> = ({ startedAt }) => {
   const euiThemeContext = useEuiTheme();
+  const { fontSize, lineHeight } = useEuiFontSize('xs');
   const m = moment(startedAt).locale(i18n.getLocale());
   const displayTime = m.format('LT');
   const fullDateTime = m.format('LLL');
 
   return (
     <EuiToolTip content={fullDateTime}>
-      <span css={authorDetailItemStyles(euiThemeContext)} tabIndex={0}>
+      <span css={authorDetailItemStyles(euiThemeContext, fontSize, lineHeight)} tabIndex={0}>
         {displayTime}
       </span>
     </EuiToolTip>
+  );
+};
+
+/** The time of a message, shown in its footer row. */
+export const MessageTime: React.FC<{ startedAt: string }> = ({ startedAt }) => {
+  const { euiTheme } = useEuiTheme();
+  const { fontSize, lineHeight } = useEuiFontSize('xs');
+
+  return (
+    <time
+      dateTime={startedAt}
+      css={css`
+        font-size: ${fontSize};
+        line-height: ${lineHeight};
+        color: ${euiTheme.colors.textDisabled};
+        white-space: nowrap;
+      `}
+    >
+      {formatMessageTime(startedAt)}
+    </time>
   );
 };
 
@@ -105,7 +171,10 @@ interface AuthorHeaderProps {
   showAgentBadge?: boolean;
   label?: string;
   origin?: ConversationRoundOrigin;
-  startedAt: string;
+  /** When omitted, no time is shown: the message shows it in its own footer row. */
+  startedAt?: string;
+  /** Darkens the name, for example while the message is hovered. */
+  isActive?: boolean;
 }
 
 export const AuthorHeader: React.FC<AuthorHeaderProps> = ({
@@ -114,17 +183,16 @@ export const AuthorHeader: React.FC<AuthorHeaderProps> = ({
   label,
   origin,
   startedAt,
+  isActive = false,
 }) => {
   const { euiTheme } = useEuiTheme();
 
   return (
-    <EuiText
-      size="xs"
+    <div
       css={css`
         min-block-size: ${euiTheme.size.l};
         display: flex;
         align-items: center;
-        line-height: ${euiTheme.size.base};
       `}
     >
       <span
@@ -137,25 +205,25 @@ export const AuthorHeader: React.FC<AuthorHeaderProps> = ({
       >
         {name && (
           <>
-            <AuthorName name={name} />
+            <AuthorName name={name} isActive={isActive} />
             {showAgentBadge && <AgentBadge />}
-            <AuthorSeparator />
+            {(label || origin || startedAt) && <AuthorSeparator />}
           </>
         )}
         {label && (
           <>
             <AuthorLabel label={label} />
-            <AuthorSeparator />
+            {(origin || startedAt) && <AuthorSeparator />}
           </>
         )}
         {origin && (
           <>
             <AuthorOrigin origin={origin} />
-            <AuthorSeparator />
+            {startedAt && <AuthorSeparator />}
           </>
         )}
-        <AuthorTime startedAt={startedAt} />
+        {startedAt && <AuthorTime startedAt={startedAt} />}
       </span>
-    </EuiText>
+    </div>
   );
 };
