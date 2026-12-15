@@ -7,6 +7,7 @@
 
 import {
   EuiPanel,
+  EuiScreenReaderOnly,
   useEuiTheme,
   euiTextBreakWord,
   EuiText,
@@ -31,6 +32,7 @@ import { UserMessageAvatar } from './user_message_avatar';
 import { AuthorHeader, MessageTime } from '../author_header';
 import { UserMessageImages } from './user_message_images';
 import { useHoverOrFocus } from '../use_hover_or_focus';
+import { useIsMultiUserView } from '../conversation_view_context';
 import { useUserMessageThumbnails } from './use_user_message_thumbnails';
 
 const labels = {
@@ -80,6 +82,9 @@ export const UserMessage = ({
     fallbackAttachments,
     actorFilter: USER_ACTOR_FILTER,
   });
+
+  const isMultiUser = useIsMultiUserView();
+  const showHeader = isMultiUser || Boolean(origin);
 
   const hasText = input.trim().length > 0;
   const hasBubble = hasText || thumbnails.length > 0;
@@ -136,12 +141,25 @@ export const UserMessage = ({
 
   return (
     <div css={layoutStyles} {...handlers} data-test-subj="agentBuilderUserMessageLayout">
-      <div css={headerStyles}>
-        <div data-test-subj="agentBuilderUserMessageAvatar">
-          <UserMessageAvatar profile={authorProfile} name={authorName} />
+      {showHeader && (
+        <div css={headerStyles}>
+          {isMultiUser && (
+            <div data-test-subj="agentBuilderUserMessageAvatar">
+              <UserMessageAvatar profile={authorProfile} name={authorName} />
+            </div>
+          )}
+          <AuthorHeader
+            name={isMultiUser ? authorName : undefined}
+            origin={origin}
+            isActive={isActive}
+          />
         </div>
-        <AuthorHeader name={authorName} origin={origin} isActive={isActive} />
-      </div>
+      )}
+      {!isMultiUser && authorName && (
+        <EuiScreenReaderOnly>
+          <span>{authorName}</span>
+        </EuiScreenReaderOnly>
+      )}
       {hasBubble && (
         <div css={bubbleStyles} data-test-subj="agentBuilderUserMessageContent">
           <EuiPanel
